@@ -1046,6 +1046,79 @@ function openOld(rec) {
   window.scrollTo(0, 0);
 }
 
+// ---------- reemplazar la rutina de un mes conservando lo cargado ----------
+// RPE, repes y marcas se guardan por posición (día y ejercicio). Si la planilla cambia el orden o suma/saca
+// ejercicios, se emparejan los ejercicios viejos con los nuevos por día y nombre y se mueven los valores.
+function matchRoutines(oldR, newR) {
+  const nrm = x => rutinaNorm(String(x || ""));
+  const pair = (oldL, newL, keyOf) => {
+    const map = new Map(), used = new Set();
+    oldL.forEach((o, i) => {
+      const j = newL.findIndex((n, j) => !used.has(j) && keyOf(n) === keyOf(o));
+      if (j >= 0) { map.set(i, j); used.add(j); }
+    });
+    // lo que no coincide por nombre: si sobran la misma cantidad de cada lado, se toma como cambio de nombre
+    const ro = oldL.map((_, i) => i).filter(i => !map.has(i)), rn = newL.map((_, j) => j).filter(j => !used.has(j));
+    if (ro.length && ro.length === rn.length) ro.forEach((i, n) => map.set(i, rn[n]));
+    return map;
+  };
+  const dayMap = pair(oldR.days, newR.days, d => nrm(d.name));
+  const exMap = new Map();
+  dayMap.forEach((nd, od) => {
+    pair(oldR.days[od].exercises, newR.days[nd].exercises, e => nrm(e.name)).forEach((ne, oe) => exMap.set(od + "|" + oe, [nd, ne]));
+  });
+  return {dayMap, exMap};
+}
+const SAVED_KEY = /^s(\d+)-d(\d+)-(?:e(\d+)(-reps)?|(comentario|hecho(?:-auto)?))$/;
+function remapSaved(oldR, newR, vals) {
+  const {dayMap, exMap} = matchRoutines(oldR, newR);
+  const out = {}, moved = new Set(), lost = new Set();
+  let changed = false;
+  const orphan = (label, k) => { out["huerfano:" + label + ":" + k] = vals[k]; changed = true; };
+  Object.keys(vals).forEach(k => {
+    const m = k.match(SAVED_KEY);
+    const od = m ? Number(m[2]) - 1 : -1, oday = oldR.days[od];
+    if (!m || !oday) { out[k] = vals[k]; return; }
+    let nk = k, nv = vals[k];
+    if (m[3] != null) {                                   // RPE o repes de un ejercicio
+      const oe = Number(m[3]), oex = oday.exercises[oe], t = exMap.get(od + "|" + oe);
+      if (!oex) { out[k] = vals[k]; return; }
+      if (!t) { lost.add(od + "|" + oe); orphan(oex.name, k); return; }
+      nk = `s${m[1]}-d${t[0] + 1}-e${t[1]}${m[4] || ""}`;
+      if (nk !== k) moved.add(od + "|" + oe);
+    } else {                                              // comentario / hecho del día
+      const nd = dayMap.get(od);
+      if (nd == null) { orphan(oday.name, k); return; }
+      nk = `s${m[1]}-d${nd + 1}-${m[5]}`;
+      if (m[5] === "hecho-auto") {                         // lista de posiciones de ejercicios
+        nv = String(vals[k] || "").split(",").filter(Boolean).map(i => { const t = exMap.get(od + "|" + Number(i)); return t && t[0] === nd ? t[1] : null; }).filter(i => i != null).join(",");
+      }
+    }
+    if (nk !== k || nv !== vals[k]) changed = true;
+    out[nk] = nv;
+  });
+  return {out, changed, moved: moved.size, lost: lost.size};
+}
+async function applyRoutine(r) {
+  let res = {moved: 0, lost: 0};
+  if (DATA && DATA.sheet === r.sheet) {
+    const x = remapSaved(DATA, r, saved);
+    if (x.changed) {
+      saved = x.out; res = {moved: x.moved, lost: x.lost};
+      lsSet(storeKeyOf(r.sheet), saved);
+      if (docRef) {                                        // la nube se actualiza antes de volver a escuchar
+        writing = true;
+        try { await docRef.set({values: saved, updatedAt: new Date().toISOString()}); } catch (e) {}
+        writing = false;
+      }
+    }
+  }
+  await saveRoutine(r);
+  activate(r);
+  return res;
+}
+const moveNote = ({moved, lost}) => (moved ? ` Moví lo cargado de ${moved} ejercicio${moved === 1 ? "" : "s"} a su nuevo lugar.` : "") + (lost ? ` ${lost} ejercicio${lost === 1 ? "" : "s"} ya no ${lost === 1 ? "está" : "están"} en la planilla: sus RPE quedaron guardados aparte.` : "");
+
 // ---------- carga desde el link de Google Sheets ----------
 const GS = "Google Sheets";
 let gsTitles = [], gsId = null;
@@ -1140,8 +1213,8 @@ $("refreshBtn").addEventListener("click", async () => {
     const r = await gsLoadSheet(DATA.source.id, DATA.sheet);
     if (!r) throw {code: "tool_error"};
     r.source = DATA.source;
-    await saveRoutine(r); activate(r);
-    toast("Rutina actualizada desde la planilla");
+    const res = await applyRoutine(r);
+    toast("Rutina actualizada desde la planilla." + moveNote(res));
   } catch (e) { toast(gsMessage(e)); }
   b.disabled = false; b.textContent = "Actualizar desde la planilla";
 });
@@ -1203,9 +1276,9 @@ $("useSheet").addEventListener("click", async () => {
   if (!r) return;
   $("useSheet").disabled = true; setupMsg("Guardando…");
   viewingOld = false;
-  await saveRoutine(r);
+  const res = await applyRoutine(r);
   $("useSheet").disabled = false;
-  activate(r);
+  if (res.moved || res.lost) toast(moveNote(res).trim());
 });
 $("changeBtn").addEventListener("click", () => showSetup(true));
 $("histBtn").addEventListener("click", () => { showSetup(true); renderHist(); $("histBox").scrollIntoView({block: "start"}); });

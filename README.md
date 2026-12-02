@@ -91,6 +91,7 @@ No. Solo la lee (con el link o con el Excel). Lo que cargás o editás queda en 
 
 **Si vuelvo a cargar la rutina o toco "Actualizar desde la planilla", ¿pierdo algo?**
 Se reemplaza la rutina por la de la planilla, así que se pierden las ediciones que hiciste en la tabla. Los RPE, repes y comentarios se mantienen mientras el mes tenga el mismo nombre.
+Si el entrenador agregó, sacó o cambió de lugar ejercicios, los RPE, repes y marcas se acomodan solos: la app empareja los ejercicios por día y nombre. Si un ejercicio ya no está en la planilla, lo que cargaste ahí no se borra: queda guardado aparte y te avisa. Si le cambiaron el nombre a un ejercicio y a la vez sumaron o sacaron otros, puede que no lo reconozca.
 
 **El link no me funciona.**
 Revisá que Google Sheets esté conectado en tu Claude, con una cuenta que pueda ver la planilla. Si no, usá la opción del Excel.
