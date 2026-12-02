@@ -1,4 +1,6 @@
-# Rutina de Calistenia
+# Rutina Calistenia
+
+App gratuita de **rutina de calistenia** para seguir tu entrenamiento desde el celular, con instrucciones para instalarla en tu Claude.
 
 Una app para seguir tu rutina de entrenamiento desde el celular. Lee tu planilla de Google Sheets (pegando el link o subiendo el Excel) y te muestra **solo el día y la semana que te tocan**, con los videos, el RPE, las repes que hiciste y tus comentarios.
 
