@@ -19,6 +19,7 @@ Funciona dentro de **Claude** (claude.ai): cada persona publica su propia copia 
 - Te avisa qué RPE te quedaron sin cargar en días anteriores.
 - Podés **editar la rutina** tocando cualquier dato de la tabla, agregar o quitar ejercicios.
 - Comentario por día.
+- **Rutinas anteriores**: cada rutina que cargás queda archivada. Desde **Rutinas anteriores** (abajo de todo) volvés a ver un mes pasado con los RPE, repes y comentarios que cargaste. Solo se archivan las rutinas que cargues desde esta versión en adelante.
 
 ## Cómo instalarla en tu Claude
 

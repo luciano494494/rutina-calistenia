@@ -151,6 +151,12 @@ table.rutina{border-collapse:collapse;width:100%;min-width:740px;table-layout:fi
 .fb .actions{margin-top:2px}
 .fblink{display:inline-grid;place-items:center;text-decoration:none}
 .fb .msg{text-align:center}
+.hist{display:grid;gap:8px}
+.hist .item{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;width:100%;text-align:left;border:2px solid var(--char);background:var(--cream);color:var(--char);font:800 14px var(--font);padding:6px 12px;cursor:pointer}
+.hist .item small{font:600 12px var(--font);color:var(--muted);text-align:right}
+.hist .item.on{background:var(--char);color:var(--white)}
+.hist .item.on small{color:var(--white)}
+.hist .item:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
 .brand{display:flex;flex-direction:column;align-items:center;gap:6px;padding:18px 12px 28px;text-align:center}
 .brand img{width:72px;height:72px;border-radius:22%;display:block}
 .brand a{color:var(--char);font:700 13px var(--font);text-decoration:underline;text-underline-offset:3px}
@@ -266,6 +272,11 @@ main.wrap{padding-bottom:90px}
         <label class="pick" for="sheetPick">¿Qué mes querés usar?</label>
         <select id="sheetPick"></select>
       </div>
+      <div class="linkbox" id="histBox" hidden>
+        <span class="pick" id="histTitle">Rutinas anteriores</span>
+        <div class="hist" id="histList" role="list" aria-labelledby="histTitle"></div>
+        <small>Tocá una para verla con lo que cargaste. Al recargar la app volvés a tu rutina actual.</small>
+      </div>
       <p class="msg" id="setupMsg" aria-live="polite"></p>
       <div class="actions">
         <button class="btn" id="useSheet" hidden>Usar esta rutina</button>
@@ -306,7 +317,7 @@ main.wrap{padding-bottom:90px}
       <div class="actions"><a class="btn fblink" href="https://github.com/luciano494494/rutina-calistenia/issues/new" target="_blank" rel="noopener">Enviar sugerencia ↗</a></div>
     </div>
   </section>
-  <div class="change actions"><button class="btn alt" id="refreshBtn" hidden>Actualizar desde la planilla</button><button class="btn alt" id="changeBtn">Cargar otra rutina</button></div>
+  <div class="change actions"><button class="btn alt" id="refreshBtn" hidden>Actualizar desde la planilla</button><button class="btn alt" id="histBtn">Rutinas anteriores</button><button class="btn alt" id="changeBtn">Cargar otra rutina</button></div>
 </main>
 </div>
 <p class="status wrap" id="note"></p>
@@ -522,7 +533,7 @@ function textW(s, font) { _tw.font = font; return _tw.measureText(String(s)).wid
 
 function render() {
   const {w, d} = ORDER[pos], day = DATA.days[d];
-  $("sheet").textContent = "Rutina " + DATA.sheet;
+  $("sheet").textContent = "Rutina " + DATA.sheet + (viewingOld ? " (anterior)" : "");
   $("title").textContent = dayLabel(day.name);
   $("weekline").textContent = "SEMANA " + (w + 1) + (isDone(w, d) ? " ✓" : "");
   $("weekline").className = "weekline" + (w % 2 ? " alt" : "");
@@ -747,7 +758,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("map").
 const FINKEY = "fin-avisado";
 function allDone() { return ORDER.length > 0 && ORDER.every(o => sessDone(o.w, o.d)); }
 function checkFinished() {
-  if (!DATA || !allDone() || saved[FINKEY] || !$("finModal").hidden) return;
+  if (!DATA || viewingOld || !allDone() || saved[FINKEY] || !$("finModal").hidden) return;
   $("finText").textContent = `Completaste todas las sesiones de ${DATA.sheet}.`;
   $("finRefresh").hidden = !(DATA.source && DATA.source.type === "sheets");
   $("finModal").hidden = false;
@@ -968,11 +979,71 @@ function subscribeValues() {
 
 async function saveRoutine(routine) {
   const rec = {sheet: routine.sheet, json: JSON.stringify(routine), uploadedAt: new Date().toISOString()};
-  lsSet("rutina", rec);
-  if (db && uid) {
-    try { await db.collection("data/users/" + uid).doc("rutina").set(rec); }
-    catch (e) { $("note").textContent = "La rutina quedó guardada solo en este dispositivo."; }
+  if (!viewingOld) {
+    lsSet("rutina", rec);
+    if (db && uid) {
+      try { await db.collection("data/users/" + uid).doc("rutina").set(rec); }
+      catch (e) { $("note").textContent = "La rutina quedó guardada solo en este dispositivo."; }
+    }
   }
+  await archive(rec);
+}
+
+// ---------- historial de rutinas ----------
+// Cada rutina que cargás queda archivada por nombre (un mes = una entrada); los RPE, repes y comentarios
+// ya se guardan aparte por nombre, así que al abrirla vuelve con todo lo que cargaste.
+let viewingOld = false;
+let historial = lsGet("historial", []);
+const HIST_MAX = 24, HIST_BYTES = 700000;
+function histSort(list) {
+  const out = list.slice().sort((a, b) => (a.addedAt || "").localeCompare(b.addedAt || ""));
+  while (out.length > HIST_MAX || (out.length > 1 && JSON.stringify(out).length > HIST_BYTES)) out.shift();
+  return out;
+}
+function histUpsert(list, rec) {
+  const prev = list.find(x => x.sheet === rec.sheet);
+  const item = {sheet: rec.sheet, json: rec.json, uploadedAt: rec.uploadedAt, addedAt: (prev && prev.addedAt) || rec.uploadedAt};
+  return histSort(list.filter(x => x.sheet !== rec.sheet).concat(item));
+}
+function histMerge(a, b) {
+  let out = [];
+  a.concat(b).forEach(x => {
+    const o = out.find(y => y.sheet === x.sheet);
+    if (!o) out.push(x); else if ((x.uploadedAt || "") > (o.uploadedAt || "")) out[out.indexOf(o)] = x;
+  });
+  return histSort(out);
+}
+async function saveHist() {
+  lsSet("historial", historial);
+  renderHist();
+  if (db && uid) {
+    try { await db.collection("data/users/" + uid).doc("historial").set({items: historial, updatedAt: new Date().toISOString()}); } catch (e) {}
+  }
+}
+async function archive(rec) { historial = histUpsert(historial, rec); await saveHist(); }
+function renderHist() {
+  const box = $("histBox"), list = $("histList");
+  list.innerHTML = "";
+  const cur = (lsGet("rutina", null) || {}).sheet;
+  const items = historial.filter(x => routineFrom(x)).slice().reverse();
+  box.hidden = !items.length;
+  items.forEach(rec => {
+    const open = DATA && DATA.sheet === rec.sheet;
+    const b = el("button", "item" + (open ? " on" : ""));
+    b.type = "button"; b.setAttribute("role", "listitem");
+    b.append(el("span", null, rec.sheet));
+    const d = rec.addedAt ? new Date(rec.addedAt).toLocaleDateString("es-AR", {day: "numeric", month: "short", year: "numeric"}) : "";
+    b.append(el("small", null, (open ? "Estás viendo esta" : rec.sheet === cur ? "Actual" : "Cargada") + (d && !open ? " · " + d : "")));
+    b.addEventListener("click", () => openOld(rec));
+    list.append(b);
+  });
+}
+function openOld(rec) {
+  const r = routineFrom(rec); if (!r) return;
+  const cur = (lsGet("rutina", null) || {}).sheet;
+  viewingOld = !!cur && r.sheet !== cur;
+  activate(r);
+  window.scrollTo(0, 0);
 }
 
 // ---------- carga desde el link de Google Sheets ----------
@@ -1131,11 +1202,13 @@ $("useSheet").addEventListener("click", async () => {
   const r = parsed[Number($("sheetPick").value)];
   if (!r) return;
   $("useSheet").disabled = true; setupMsg("Guardando…");
+  viewingOld = false;
   await saveRoutine(r);
   $("useSheet").disabled = false;
   activate(r);
 });
 $("changeBtn").addEventListener("click", () => showSetup(true));
+$("histBtn").addEventListener("click", () => { showSetup(true); renderHist(); $("histBox").scrollIntoView({block: "start"}); });
 $("changeTop").addEventListener("click", () => showSetup(true));
 $("cancelSetup").addEventListener("click", () => { $("setupWrap").hidden = true; $("routineView").hidden = false; if (DATA) renderWhere(); });
 
@@ -1143,6 +1216,7 @@ $("cancelSetup").addEventListener("click", () => { $("setupWrap").hidden = true;
 function routineFrom(rec) { try { return rec && rec.json ? JSON.parse(rec.json) : null; } catch (e) { return null; } }
 let localRec = lsGet("rutina", null);
 if (routineFrom(localRec)) activate(routineFrom(localRec)); else { $("note").textContent = "Cargando…"; }
+renderHist();
 
 (async () => {
   let gotCloud = false;
@@ -1162,9 +1236,19 @@ if (routineFrom(localRec)) activate(routineFrom(localRec)); else { $("note").tex
         await db.collection("data/users/" + uid).doc("rutina").set(localRec).catch(() => {});
         subscribeValues();
       }
+      try {
+        const hs = await db.collection("data/users/" + uid).doc("historial").get();
+        historial = histMerge(historial, hs && hs.exists ? (hs.data().items || []) : []);
+      } catch (e) {}
     }
   } catch (e) { gotCloud = false; }
   $("note").textContent = gotCloud ? "" : "Lo que cargás se guarda solo en este dispositivo.";
+  const rec0 = lsGet("rutina", null);
+  if (rec0 && routineFrom(rec0)) {
+    const h = historial.find(x => x.sheet === rec0.sheet);
+    if (!h || (h.uploadedAt || "") < (rec0.uploadedAt || "")) historial = histUpsert(historial, rec0);
+  }
+  await saveHist();
   if (!DATA) showSetup(false);
 })();
 </script>
