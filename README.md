@@ -1,4 +1,6 @@
-# Rutina de Calistenia
+# Rutina Calistenia
+
+App gratuita de **rutina de calistenia** para seguir tu entrenamiento desde el celular, con instrucciones para instalarla en tu Claude.
 
 Una app para seguir tu rutina de entrenamiento desde el celular. Lee tu planilla de Google Sheets (pegando el link o subiendo el Excel) y te muestra **solo el día y la semana que te tocan**, con los videos, el RPE, las repes que hiciste y tus comentarios.
 
@@ -17,6 +19,10 @@ Funciona dentro de **Claude** (claude.ai): cada persona publica su propia copia 
 - Te avisa qué RPE te quedaron sin cargar en días anteriores.
 - Podés **editar la rutina** tocando cualquier dato de la tabla, agregar o quitar ejercicios.
 - Comentario por día.
+- **Pasar el progreso a la planilla**: los RPE que cargás se escriben en las celdas de RPE de tu planilla de Google Sheets, solos al marcar un día completo o con el botón **Pasar mi progreso a la planilla**. Solo escribe RPE, y nunca borra celdas.
+- **Actualizar desde la planilla** te muestra primero qué está distinto y te pide confirmar. Tu RPE, las repes y los comentarios se mantienen aunque el entrenador agregue, saque o cambie de lugar ejercicios.
+- **Tamaño de la letra** (A− / A+), un panel para elegir el RPE con todos los valores a la vista, botones ▲▼ para mover ejercicios de lugar y un **resumen** de cada mes.
+- **Rutinas anteriores**: cada rutina que cargás queda archivada. Desde **Rutinas anteriores** (abajo de todo) volvés a ver un mes pasado con los RPE, repes y comentarios que cargaste. Solo se archivan las rutinas que cargues desde esta versión en adelante.
 
 ## Cómo instalarla en tu Claude
 
@@ -27,10 +33,10 @@ Descargá [`rutina.html`](rutina.html): abrilo y tocá el botón de descarga (**
 ### 2. Pedile a Claude que la publique
 
 1. Entrá a [claude.ai](https://claude.ai) (en la web o en la app).
-2. Abrí un chat nuevo y **adjuntá el archivo `rutina.html`**.
+2. Abrí un chat nuevo y **adjuntá el archivo `rutina.html`**. Si querés, adjuntá también `thumb.png`, la miniatura de la app.
 3. Pegá este mensaje:
 
-> Publicá este archivo como artifact, sin cambiar el código, declarando las capacidades `db`, `user` y `mcp` con el servidor "Google Sheets" y la herramienta `get_spreadsheet`. Después pasame el link.
+> Publicá este archivo como artifact, sin cambiar el código, declarando las capacidades `db` (con una colección `feedback` donde cada persona escribe sus sugerencias y solo la dueña de la app las lee), `user` y `mcp` con el servidor "Google Sheets" y las herramientas `get_spreadsheet` y `update_values`. Después pasame el link.
 
 4. Claude te va a dar un link. Esa es tu app.
 
@@ -61,7 +67,7 @@ En Safari (iPhone) o Chrome (Android), abrí el link de tu app → **Compartir**
 1. Descargá el `rutina.html` nuevo de este repositorio.
 2. En claude.ai, adjuntalo y pegá:
 
-> Publicá este archivo en mi artifact existente [pegá acá el link de tu app], sin cambiar el código, declarando las capacidades `db`, `user` y `mcp` con el servidor "Google Sheets" y la herramienta `get_spreadsheet`.
+> Publicá este archivo en mi artifact existente [pegá acá el link de tu app], sin cambiar el código, declarando las capacidades `db` (con una colección `feedback` donde cada persona escribe sus sugerencias y solo la dueña de la app las lee), `user` y `mcp` con el servidor "Google Sheets" y las herramientas `get_spreadsheet` y `update_values`.
 
 **Importante:** publicala **en el mismo link**. Si Claude crea una app nueva, no vas a ver lo que ya tenías cargado.
 
@@ -84,10 +90,11 @@ En tu cuenta de Claude, dentro de tu propia copia de la app. Nadie más los ve. 
 No está probado. Si te funciona (o no), contalo en [Sugerencias](https://github.com/luciano494494/rutina-calistenia/issues/new).
 
 **¿La app cambia mi planilla de Google Sheets?**
-No. Solo la lee (con el link o con el Excel). Lo que cargás o editás queda en la app.
+Solo escribe los RPE que cargás en la app, en las celdas de RPE, cuando marcás un día completo o tocás **Pasar mi progreso a la planilla**. No borra celdas ni toca otras columnas. Para eso, Claude te pide permiso para que la app use Google Sheets. Lo demás (rutina, repes y comentarios) se queda en la app.
 
 **Si vuelvo a cargar la rutina o toco "Actualizar desde la planilla", ¿pierdo algo?**
 Se reemplaza la rutina por la de la planilla, así que se pierden las ediciones que hiciste en la tabla. Los RPE, repes y comentarios se mantienen mientras el mes tenga el mismo nombre.
+Si el entrenador agregó, sacó o cambió de lugar ejercicios, los RPE y las repes se acomodan solos: la app empareja los ejercicios por nombre. Si un ejercicio ya no está en la planilla, lo que cargaste ahí no se borra: queda guardado aparte.
 
 **El link no me funciona.**
 Revisá que Google Sheets esté conectado en tu Claude, con una cuenta que pueda ver la planilla. Si no, usá la opción del Excel.
