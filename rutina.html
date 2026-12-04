@@ -1740,7 +1740,7 @@ async function saveRoutine(routine) {
       catch (e) { $("note").textContent = "La rutina quedó guardada solo en este dispositivo."; }
     }
   }
-  await archive(rec);
+  archive(rec);
 }
 
 // ---------- historial de rutinas ----------
@@ -1767,14 +1767,19 @@ function histMerge(a, b) {
   });
   return histSort(out);
 }
-async function saveHist() {
-  lsSet("historial", historial);
-  renderHist();
-  if (db && uid) {
-    try { await db.collection("data/users/" + uid).doc("historial").set({items: historial, updatedAt: new Date().toISOString()}); } catch (e) {}
-  }
+// Local al instante; a la nube va aparte, sin frenar nada, una sola vez y solo si cambió
+let histTimer = null, histSent = "";
+function histLocal() { lsSet("historial", historial); renderHist(); }
+function histCloudSoon(ms) {
+  clearTimeout(histTimer);
+  histTimer = setTimeout(async () => {
+    if (!(db && uid)) return;
+    const body = JSON.stringify(historial);
+    if (body === histSent) return;
+    try { await db.collection("data/users/" + uid).doc("historial").set({items: historial, updatedAt: new Date().toISOString()}); histSent = body; } catch (e) {}
+  }, ms);
 }
-async function archive(rec) { historial = histUpsert(historial, rec); await saveHist(); }
+function archive(rec) { historial = histUpsert(historial, rec); histLocal(); histCloudSoon(1500); }
 function renderHist() {
   const box = $("histBox"), list = $("histList");
   list.innerHTML = "";
@@ -2170,14 +2175,14 @@ renderHist();
   let gotCloud = false;
   try {
     const [dbNs, user] = await Promise.all([claude.use("db"), claude.use("user")]);
-    const id = user ? await user.id() : null;
-    const canWrite = user ? await user.can("data.write") : null;
     userNs = user;
-    isOwnerView = !!(dbNs && user && await user.isOwner());
+    const [id, canWrite, owner] = user ? await Promise.all([user.id(), user.can("data.write"), dbNs ? user.isOwner() : false]) : [null, null, false];
+    isOwnerView = !!(dbNs && user && owner);
     if (dbNs && id && canWrite !== false) {
       db = dbNs; uid = id; gotCloud = true;
       loadPrefs();
       if (isOwnerView) watchInbox();
+      const histP = db.collection("data/users/" + uid).doc("historial").get().catch(() => null);   // en paralelo con la rutina
       const snap = await db.collection("data/users/" + uid).doc("rutina").get();
       const rec = snap && snap.exists ? snap.data() : null;
       if (rec && routineFrom(rec) && (!localRec || !DATA || (rec.uploadedAt || "") >= (localRec.uploadedAt || ""))) {
@@ -2188,8 +2193,10 @@ renderHist();
         subscribeValues();
       }
       try {
-        const hs = await db.collection("data/users/" + uid).doc("historial").get();
-        historial = histMerge(historial, hs && hs.exists ? (hs.data().items || []) : []);
+        const hs = await histP;
+        const remote = hs && hs.exists ? (hs.data().items || []) : [];
+        histSent = JSON.stringify(histMerge([], remote));
+        historial = histMerge(historial, remote);
       } catch (e) {}
     }
   } catch (e) { gotCloud = false; }
@@ -2199,7 +2206,7 @@ renderHist();
     const h = historial.find(x => x.sheet === rec0.sheet);
     if (!h || (h.uploadedAt || "") < (rec0.uploadedAt || "")) historial = histUpsert(historial, rec0);
   }
-  await saveHist();
+  histLocal(); histCloudSoon(2000);
   if (!DATA) showSetup(false);
 })();
 </script>
